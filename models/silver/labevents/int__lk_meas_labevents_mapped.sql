@@ -8,9 +8,15 @@ SELECT
     src.order_provider_id AS order_provider_id,
     src.value AS value, -- value_source_value
     regexp_extract(src.value, '^(<=|>=|>|<|=|)', 1) AS value_operator,
-    NULLIF(
-        regexp_extract(TRIM(src.value), '([-]?[0-9]+(?:\.[0-9]+)?)', 1),
-        ''
+    -- MIMIC's own valuenum first: de-identified results have value '___' but keep valuenum.
+    -- Otherwise parse the text only when all of it is one number, optionally after an operator
+    -- ('>50'); skip free text ('HOLD. DISCARD GREATER THAN 4 HOURS OLD.') and ranges ('0-2')
+    COALESCE(
+        src.valuenum,
+        CASE
+            WHEN regexp_full_match(TRIM(src.value), '(<=|>=|>|<|=)?\s*-?([0-9]+\.?[0-9]*|\.[0-9]+)')
+            THEN CAST(regexp_extract(TRIM(src.value), '-?([0-9]+\.?[0-9]*|\.[0-9]+)', 0) AS DOUBLE)
+        END
     ) AS value_number,
     NULLIF(TRIM(src.valueuom), '') AS valueuom, -- unit_source_value
     src.ref_range_lower AS ref_range_lower,
